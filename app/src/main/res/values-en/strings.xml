@@ -289,6 +289,10 @@
     <string name="feishu_msg_type_text">Text</string>
     <string name="feishu_msg_type_interactive">Interactive</string>
     <string name="feishu_msg_type_interactive_message_card">Message Card Json</string>
+    <string name="feishu_app_urgent">FeiShu App Message Urgent</string>
+    <string name="feishu_app_urgent_sms">SMS urgent</string>
+    <string name="feishu_app_urgent_phone">Phone urgent</string>
+    <string name="feishu_app_urgent_tips">Only works when this rule uses a FeiShu App sender. Urgent failures do not change the main message success status.</string>
     <string name="Customize_API">Customize API</string>
     <string name="Corp_ID">Corp ID</string>
     <string name="Agent_ID">Agent ID</string>

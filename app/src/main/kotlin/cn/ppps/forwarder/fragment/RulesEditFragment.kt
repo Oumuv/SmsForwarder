@@ -66,6 +66,7 @@ import cn.ppps.forwarder.utils.STATUS_OFF
 import cn.ppps.forwarder.utils.STATUS_ON
 import cn.ppps.forwarder.utils.SendUtils
 import cn.ppps.forwarder.utils.SettingUtils
+import cn.ppps.forwarder.utils.TYPE_FEISHU_APP
 import cn.ppps.forwarder.utils.XToastUtils
 import cn.ppps.forwarder.workers.LoadAppListWorker
 import com.jeremyliao.liveeventbus.LiveEventBus
@@ -228,6 +229,7 @@ class RulesEditFragment : BaseFragment<FragmentRulesEditBinding?>(), View.OnClic
         binding!!.sbStatus.setOnCheckedChangeListener(this)
         binding!!.sbSmsTemplate.setOnCheckedChangeListener(this)
         binding!!.sbRegexReplace.setOnCheckedChangeListener(this)
+        binding!!.sbFeishuAppUrgent.setOnCheckedChangeListener(this)
 
         binding!!.rgFiled.setOnCheckedChangeListener { _: RadioGroup?, checkedId: Int ->
             if (ruleType == "app" && appListSpinnerList.isNotEmpty()) {
@@ -306,6 +308,16 @@ class RulesEditFragment : BaseFragment<FragmentRulesEditBinding?>(), View.OnClic
                 } else {
                     binding!!.layoutRegexReplace.visibility = View.GONE
                     binding!!.etRegexReplace.setText("")
+                }
+            }
+
+            R.id.sb_feishu_app_urgent -> {
+                if (isChecked) {
+                    binding!!.layoutFeishuAppUrgentTypes.visibility = View.VISIBLE
+                } else {
+                    binding!!.layoutFeishuAppUrgentTypes.visibility = View.GONE
+                    binding!!.cbFeishuAppUrgentSms.isChecked = false
+                    binding!!.cbFeishuAppUrgentPhone.isChecked = false
                 }
             }
 
@@ -393,6 +405,7 @@ class RulesEditFragment : BaseFragment<FragmentRulesEditBinding?>(), View.OnClic
                     }
 
                     checkSenderLogicShow()
+                    checkFeishuAppUrgentShow()
 
                     senderRecyclerAdapter.notifyDataSetChanged()
 
@@ -412,6 +425,7 @@ class RulesEditFragment : BaseFragment<FragmentRulesEditBinding?>(), View.OnClic
             senderRecyclerAdapter.notifyItemRemoved(position)
             senderRecyclerAdapter.notifyItemRangeChanged(position, senderListSelected.size) // 更新索引
             checkSenderLogicShow()
+            checkFeishuAppUrgentShow()
         })
         senderRecyclerView.apply {
             layoutManager = LinearLayoutManager(requireContext())
@@ -426,6 +440,7 @@ class RulesEditFragment : BaseFragment<FragmentRulesEditBinding?>(), View.OnClic
 
             override fun onDragFinished() {
                 senderListSelected = senderRecyclerAdapter.itemList
+                checkFeishuAppUrgentShow()
                 //senderRecyclerAdapter.notifyDataSetChanged()
                 Log.d(TAG, "onDragFinished: $senderListSelected")
             }
@@ -552,6 +567,7 @@ class RulesEditFragment : BaseFragment<FragmentRulesEditBinding?>(), View.OnClic
                 Log.d(TAG, rule.toString())
 
                 checkSenderLogicShow()
+                checkFeishuAppUrgentShow()
                 binding!!.rgSenderLogic.check(rule.getSenderLogicCheckId())
                 binding!!.rgSimSlot.check(rule.getSimSlotCheckId())
                 binding!!.rgFiled.check(rule.getFiledCheckId())
@@ -572,6 +588,7 @@ class RulesEditFragment : BaseFragment<FragmentRulesEditBinding?>(), View.OnClic
                 binding!!.sbRegexReplace.isChecked = !TextUtils.isEmpty(rule.regexReplace.trim())
                 binding!!.etRegexReplace.setText(rule.regexReplace.trim())
                 binding!!.sbStatus.isChecked = rule.statusChecked
+                initFeishuAppUrgent(rule.feishuAppUrgentTypes)
                 silentPeriodStart = rule.silentPeriodStart
                 silentPeriodEnd = rule.silentPeriodEnd
                 //初始化发送通道下拉框
@@ -604,6 +621,34 @@ class RulesEditFragment : BaseFragment<FragmentRulesEditBinding?>(), View.OnClic
             binding!!.layoutSenderLogic.visibility = View.GONE
             binding!!.rgSenderLogic.check(R.id.rb_sender_logic_all)
         }
+    }
+
+    private fun checkFeishuAppUrgentShow() {
+        val hasFeishuAppSender = senderListSelected.any { it.type == TYPE_FEISHU_APP }
+        binding!!.layoutFeishuAppUrgent.visibility = if (hasFeishuAppSender) View.VISIBLE else View.GONE
+        if (!hasFeishuAppSender) {
+            binding!!.sbFeishuAppUrgent.isChecked = false
+            binding!!.layoutFeishuAppUrgentTypes.visibility = View.GONE
+            binding!!.cbFeishuAppUrgentSms.isChecked = false
+            binding!!.cbFeishuAppUrgentPhone.isChecked = false
+        }
+    }
+
+    private fun initFeishuAppUrgent(feishuAppUrgentTypes: String) {
+        val urgentTypes = feishuAppUrgentTypes.split(",").filter { it.isNotEmpty() }
+        binding!!.sbFeishuAppUrgent.isChecked = urgentTypes.isNotEmpty()
+        binding!!.layoutFeishuAppUrgentTypes.visibility = if (urgentTypes.isNotEmpty()) View.VISIBLE else View.GONE
+        binding!!.cbFeishuAppUrgentSms.isChecked = urgentTypes.contains("sms")
+        binding!!.cbFeishuAppUrgentPhone.isChecked = urgentTypes.contains("phone")
+    }
+
+    private fun getFeishuAppUrgentTypes(): String {
+        if (!senderListSelected.any { it.type == TYPE_FEISHU_APP } || !binding!!.sbFeishuAppUrgent.isChecked) return ""
+
+        val urgentTypes = mutableListOf<String>()
+        if (binding!!.cbFeishuAppUrgentSms.isChecked) urgentTypes.add("sms")
+        if (binding!!.cbFeishuAppUrgentPhone.isChecked) urgentTypes.add("phone")
+        return urgentTypes.joinToString(",")
     }
 
     //提交前检查表单
@@ -685,6 +730,7 @@ class RulesEditFragment : BaseFragment<FragmentRulesEditBinding?>(), View.OnClic
             .toList().map { it.first }.joinToString(",")
 
         val ruleTitle = binding!!.etTitle.text.toString().trim()
+        val feishuAppUrgentTypes = getFeishuAppUrgentTypes()
         return Rule(
             ruleId,
             ruleType,
@@ -702,7 +748,8 @@ class RulesEditFragment : BaseFragment<FragmentRulesEditBinding?>(), View.OnClic
             silentPeriodStart,
             silentPeriodEnd,
             silentDayOfWeek,
-            ruleTitle
+            ruleTitle,
+            feishuAppUrgentTypes
         )
     }
 

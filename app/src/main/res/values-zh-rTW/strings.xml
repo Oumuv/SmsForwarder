@@ -290,6 +290,10 @@
     <string name="feishu_msg_type_text">純文本</string>
     <string name="feishu_msg_type_interactive">消息卡片</string>
     <string name="feishu_msg_type_interactive_message_card">自定義消息卡片Json</string>
+    <string name="feishu_app_urgent">飛書企業應用消息加急</string>
+    <string name="feishu_app_urgent_sms">短信加急</string>
+    <string name="feishu_app_urgent_phone">電話加急</string>
+    <string name="feishu_app_urgent_tips">僅當規則選擇飛書企業應用通道時生效；加急失敗不影響主消息發送成功狀態。</string>
     <string name="Customize_API">自定義API</string>
     <string name="Corp_ID">企業ID</string>
     <string name="Agent_ID">AgentId</string>

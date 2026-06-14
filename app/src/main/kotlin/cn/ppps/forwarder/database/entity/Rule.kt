@@ -83,6 +83,7 @@ data class Rule(
     @ColumnInfo(name = "silent_period_end", defaultValue = "0") var silentPeriodEnd: Int = 0,
     @ColumnInfo(name = "silent_day_of_week", defaultValue = "") var silentDayOfWeek: String = "",
     @ColumnInfo(name = "title", defaultValue = "") var title: String = "",
+    @ColumnInfo(name = "feishu_app_urgent_types", defaultValue = "") var feishuAppUrgentTypes: String = "",
 ) : Parcelable {
 
     companion object {

@@ -9,4 +9,10 @@ data class FeishuAppResult(
     var expire: Long?,
     //发送接口返回
     var content: String?,
+    var data: FeishuAppMessageData? = null,
+)
+
+@Suppress("PropertyName")
+data class FeishuAppMessageData(
+    var message_id: String?,
 )

@@ -22,6 +22,8 @@ class FeishuAppUtils private constructor() {
     companion object {
 
         private val TAG: String = FeishuAppUtils::class.java.simpleName
+        private const val URGENT_TYPE_SMS = "sms"
+        private const val URGENT_TYPE_PHONE = "phone"
 
         fun sendMsg(
             setting: FeishuAppSetting,
@@ -153,11 +155,160 @@ class FeishuAppUtils private constructor() {
 
                         val resp = Gson().fromJson(response, FeishuAppResult::class.java)
                         val status = if (resp?.code == 0L) 2 else 0
-                        SendUtils.updateLogs(logId, status, response)
-                        SendUtils.senderLogic(status, msgInfo, rule, senderIndex, msgId)
+                        if (status == 2) {
+                            sendUrgentIfNeeded(
+                                setting,
+                                rule,
+                                resp.data?.message_id.orEmpty(),
+                                accessToken,
+                                response,
+                                msgInfo,
+                                senderIndex,
+                                logId,
+                                msgId
+                            )
+                        } else {
+                            SendUtils.updateLogs(logId, status, response)
+                            SendUtils.senderLogic(status, msgInfo, rule, senderIndex, msgId)
+                        }
                     }
 
                 })
+        }
+
+        private fun sendUrgentIfNeeded(
+            setting: FeishuAppSetting,
+            rule: Rule?,
+            messageId: String,
+            accessToken: String,
+            sendResponse: String,
+            msgInfo: MsgInfo,
+            senderIndex: Int,
+            logId: Long,
+            msgId: Long
+        ) {
+            val urgentTypes = rule?.feishuAppUrgentTypes?.split(",")?.filter { it.isNotEmpty() }.orEmpty()
+            if (urgentTypes.isEmpty()) {
+                finishSendSuccess(sendResponse, msgInfo, rule, senderIndex, logId, msgId)
+                return
+            }
+
+            if (messageId.isEmpty()) {
+                finishSendSuccess("$sendResponse\nurgent_skip: response message_id is empty", msgInfo, rule, senderIndex, logId, msgId)
+                return
+            }
+
+            if (setting.receiveIdType !in listOf("open_id", "user_id", "union_id")) {
+                finishSendSuccess("$sendResponse\nurgent_skip: unsupported receive_id_type=${setting.receiveIdType}", msgInfo, rule, senderIndex, logId, msgId)
+                return
+            }
+
+            sendUrgentNext(setting, urgentTypes, 0, messageId, accessToken, sendResponse, msgInfo, rule, senderIndex, logId, msgId)
+        }
+
+        private fun sendUrgentNext(
+            setting: FeishuAppSetting,
+            urgentTypes: List<String>,
+            urgentIndex: Int,
+            messageId: String,
+            accessToken: String,
+            logResponse: String,
+            msgInfo: MsgInfo,
+            rule: Rule?,
+            senderIndex: Int,
+            logId: Long,
+            msgId: Long
+        ) {
+            if (urgentIndex >= urgentTypes.size) {
+                finishSendSuccess(logResponse, msgInfo, rule, senderIndex, logId, msgId)
+                return
+            }
+
+            val urgentType = urgentTypes[urgentIndex]
+            val urgentPath = when (urgentType) {
+                URGENT_TYPE_SMS -> "urgent_sms"
+                URGENT_TYPE_PHONE -> "urgent_phone"
+                else -> {
+                    sendUrgentNext(setting, urgentTypes, urgentIndex + 1, messageId, accessToken, "$logResponse\nurgent_skip: unknown urgent_type=$urgentType", msgInfo, rule, senderIndex, logId, msgId)
+                    return
+                }
+            }
+
+            val requestUrl = "https://open.feishu.cn/open-apis/im/v1/messages/$messageId/$urgentPath?user_id_type=${setting.receiveIdType}"
+            Log.d(TAG, "requestUrl：$requestUrl")
+
+            val urgentReceiveIdList = buildUrgentReceiveIdList(setting.receiveId)
+            if (urgentReceiveIdList.isEmpty()) {
+                sendUrgentNext(setting, urgentTypes, urgentIndex + 1, messageId, accessToken, "$logResponse\nurgent_skip: receive_id is empty", msgInfo, rule, senderIndex, logId, msgId)
+                return
+            }
+
+            val msgMap: MutableMap<String, Any> = mutableMapOf()
+            msgMap["user_id_list"] = urgentReceiveIdList
+            val requestMsg: String = Gson().toJson(msgMap)
+            Log.i(TAG, "requestMsg:$requestMsg")
+
+            XHttp.patch(requestUrl)
+                .upJson(requestMsg)
+                .headers("Authorization", "Bearer $accessToken")
+                .keepJson(true)
+                .retryCount(SettingUtils.requestRetryTimes)
+                .retryDelay(SettingUtils.requestDelayTime * 1000)
+                .retryIncreaseDelay(SettingUtils.requestDelayTime * 1000)
+                .timeStamp(true)
+                .addInterceptor(LoggingInterceptor(logId))
+                .execute(object : SimpleCallBack<String>() {
+
+                    override fun onError(e: ApiException) {
+                        Log.e(TAG, e.detailMessage)
+                        sendUrgentNext(
+                            setting,
+                            urgentTypes,
+                            urgentIndex + 1,
+                            messageId,
+                            accessToken,
+                            "$logResponse\nurgent_${urgentType}_error: ${e.displayMessage}",
+                            msgInfo,
+                            rule,
+                            senderIndex,
+                            logId,
+                            msgId
+                        )
+                    }
+
+                    override fun onSuccess(response: String) {
+                        Log.i(TAG, response)
+                        sendUrgentNext(
+                            setting,
+                            urgentTypes,
+                            urgentIndex + 1,
+                            messageId,
+                            accessToken,
+                            "$logResponse\nurgent_${urgentType}_response: $response",
+                            msgInfo,
+                            rule,
+                            senderIndex,
+                            logId,
+                            msgId
+                        )
+                    }
+                })
+        }
+
+        private fun buildUrgentReceiveIdList(receiveId: String): List<String> {
+            return receiveId.replace("[,，;；|]".toRegex(), "|").trim('|').split('|').map { it.trim() }.filter { it.isNotEmpty() }
+        }
+
+        private fun finishSendSuccess(
+            response: String,
+            msgInfo: MsgInfo,
+            rule: Rule?,
+            senderIndex: Int,
+            logId: Long,
+            msgId: Long
+        ) {
+            SendUtils.updateLogs(logId, 2, response)
+            SendUtils.senderLogic(2, msgInfo, rule, senderIndex, msgId)
         }
 
         private fun jsonInnerStr(string: String?): String {
